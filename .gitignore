@@ -1,3 +1,7 @@
+# Local AI & Note Templates (not tracked in Git)
+AGENTS.md
+TEMPLATES/
+
 # OS & Editor
 .DS_Store
 Thumbs.db

@@ -18,7 +18,7 @@ When creating or updating notes in this repo, follow these rules strictly:
 - **Note files:**
   - Single-file topic: `<Topic_Name>/<Topic_Name>_Notes.md`
   - Multi-file topic (e.g., DSA or Web Dev): `<Topic_Name>/<Subtopic>_Notes.md` (plus a `<Topic_Name>/README.md` index if there are 3+ files).
-- **Always update root `README.md`** whenever a new topic folder or major note file is added.
+- **Always update root `README.md`** whenever a new topic folder or major note file is added. Keep the `README.md` index **sorted alphabetically**, and **only list topics that actually exist** in the repo (never add "Coming soon" or planned topics, and never mention `AGENTS.md` or `TEMPLATES/` in `README.md`).
 
 ---
 
