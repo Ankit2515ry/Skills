@@ -13,6 +13,42 @@
 
 ---
 
+## 1.5 Python Architecture, Compilation & Implementations
+
+Python does **not** compile directly to native CPU machine code (x86/ARM) like C++. Instead, it uses a two-step pipeline:
+
+```mermaid
+flowchart LR
+    PY["Source Code (.py)"] -->|Compile| PYC["Byte Code (.pyc)<br/>Platform-independent opcodes"]
+    PYC -->|Interpret| PVM["Python Virtual Machine (PVM)<br/>Stack-based C loop"]
+```
+
+* **Byte Code & `__pycache__/`:**
+  * Standalone scripts (`python main.py`) compile in memory and do **not** write `.pyc` files.
+  * Imported modules write cached bytecode into `__pycache__/<module>.cpython-312.pyc` so Python skips re-parsing on future runs.
+* **PVM (Python Virtual Machine):** An application-level, stack-based VM written in C that reads opcodes (`LOAD_FAST`, `BINARY_OP`, `STORE_FAST`) and dispatches them to C functions.
+* **Static AST Check:** Python parses the entire file into an Abstract Syntax Tree (AST) *before* executing line 1 — so `IndentationError` or `TabError` fails immediately before any code runs.
+
+| Implementation | How It Works | Best For |
+| :--- | :--- | :--- |
+| **CPython** | Standard reference implementation written in C | General production, C extensions (NumPy, PyTorch) |
+| **PyPy** | Includes a **JIT compiler** for hot loops | Massive speedups on pure-Python CPU-bound code |
+| **Jython** | Runs on the **JVM** (compiles to `.class`) | Interoperating with Java classes |
+| **IronPython** | Runs on **.NET CLR** | Interoperating with C# / .NET |
+| **Stackless Python** | Avoids C call stack for function frames | High-concurrency microthreads ("tasklets") |
+
+### Environment Introspection & Hot Reloading
+```python
+import os, sys
+from importlib import reload
+
+os.getcwd()     # Current working directory
+sys.platform    # "win32", "linux", or "darwin"
+reload(my_mod)  # Forces Python to re-read & recompile a cached module in sys.modules
+```
+
+---
+
 ## 2. How Memory Works in Python (Very Different from C++!)
 
 In **C++**, a variable `int x = 10;` is a **memory box** on the Stack that directly holds the bits for `10`.  
@@ -290,7 +326,16 @@ def fib(n):
       content = f.read()
   ```
 
-### 6.3 OOP & Dunder Methods
+### 6.3 OOP, Name Mangling, MRO & Dunder Methods
+* **Access Conventions & Name Mangling:**
+  * `_protected`: Single underscore is a convention meaning "internal use".
+  * `__private`: Double underscore triggers **name mangling** (`__brand` becomes `_ClassName__brand`) to prevent accidental overwrites in subclasses.
+* **Property & Method Decorators:**
+  * `@property` / `@name.setter`: Clean getter/setter validation without changing attribute syntax (`car.brand`).
+  * `@staticmethod`: Utility method inside a class (receives neither `self` nor `cls`).
+  * `@classmethod`: Factory method receiving `cls` (`cls(...)`) instead of `self`.
+* **MRO (Method Resolution Order):** In multiple inheritance, Python resolves attribute lookup using **C3 Linearization** (inspect via `ClassName.__mro__`).
+
 ```python
 from dataclasses import dataclass
 
@@ -299,9 +344,68 @@ class Point:
     x: int
     y: int
 ```
-* **Key Dunder Methods:** `__init__` (constructor), `__repr__` (debug string), `__eq__` (`==`), `__lt__` (`<` for sorting), `__hash__` (for `set`/`dict`), `__len__` (`len()`).
+* **Key Dunder Methods:** `__init__` (constructor), `__str__` (user-friendly `str(obj)`), `__repr__` (developer/debug `repr(obj)`), `__eq__` (`==`), `__lt__` (`<` for sorting), `__hash__` (for `set`/`dict`), `__len__` (`len()`).
 
-### 6.4 Concurrency & The GIL (Global Interpreter Lock)
+### 6.4 Iteration Protocol, Closures & `match-case`
+* **Iterable vs. Iterator:**
+  * **Iterable** (`list`, `set`, `dict`): Implements `__iter__()` and returns a new iterator (`iter(lst) is lst` is `False`).
+  * **Iterator** (or open file stream `f`): Implements `__next__()` (raises `StopIteration` at end) and `__iter__()` returning `self` (`iter(f) is f` is `True`).
+* **Closures:** A nested function retains variables from its enclosing scope in `__closure__` even after the outer function finishes.
+* **`*args` & `**kwargs`:** `*args` collects extra positional arguments as a `tuple`; `**kwargs` collects extra keyword arguments as a `dict`.
+* **Structural Pattern Matching (`match-case`, Python 3.10+):**
+  ```python
+  match response:
+      case {"status": 200, "data": [*records]}:
+          print(f"Got {len(records)} records")
+      case {"status": 500, "error": str(msg)}:
+          print(f"Error: {msg}")
+      case _:
+          print("Fallback")
+  ```
+* **Module Execution Guard:**
+  ```python
+  if __name__ == "__main__":
+      # Runs ONLY when executed directly (python script.py), NOT when imported
+      main()
+  ```
+
+### 6.5 Exact Numbers, Slice Trap & Persistence (JSON, SQLite, MongoDB)
+* **Number Bases & Bitwise Shifts:** Binary `0b101` (5), Octal `0o20` (16), Hex `0xFF` (255), `int("1011", 2)` → `11`. `x << n` multiplies by $2^n$; `x >> n` integer-divides by $2^n$.
+* **Exact Decimal & Rational Math:** Standard `float` (64-bit IEEE-754) has rounding quirks (`0.1 + 0.1 + 0.1 - 0.3 != 0`). Use:
+  ```python
+  from decimal import Decimal
+  from fractions import Fraction
+  Decimal("0.1") + Decimal("0.1") + Decimal("0.1") - Decimal("0.3") # Decimal('0.0')
+  Fraction(1, 3) + Fraction(1, 6)                                  # Fraction(1, 2)
+  ```
+* **Raw Strings & Slice Replacement Trap:**
+  * `r"C:\new_folder\test"` preserves `\n` and `\t` literally.
+  * `items = ["tea", "water"]; items[1:2] = "Milk"` spreads characters (`['tea', 'M', 'i', 'l', 'k']`)! Use `items[1:2] = ["Milk"]`.
+* **Persistence Quick Reference:**
+  * **JSON:** `json.dump(obj, f, indent=4)` / `json.load(f)`
+  * **SQLite3 (Parameterized to prevent SQL injection):**
+    ```python
+    import sqlite3
+    with sqlite3.connect("app.db") as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM metrics WHERE value > ?", (40.0,))
+        rows = cur.fetchall()
+    ```
+  * **MongoDB (`pymongo`):** `collection.insert_one({...})`, `find({...})`, `update_one({...}, {"$set": {...}})`, `delete_one({...})`.
+
+### 6.6 Virtual Environments & Web Frameworks
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows (Linux/macOS: source .venv/bin/activate)
+pip freeze > requirements.txt   # Export exact versions (install with: pip install -r requirements.txt)
+deactivate
+```
+> **Warning:** Never mix `pip` and `conda` in the same active environment — it can corrupt package metadata and binary compatibility.
+
+* **FastAPI:** Async (`ASGI`), built on Starlette + Pydantic for automatic validation and interactive OpenAPI docs.
+* **Django:** Synchronous "batteries-included" framework with built-in ORM, admin panel, auth, and CSRF protection.
+
+### 6.7 Concurrency & The GIL (Global Interpreter Lock)
 In CPython, the **GIL** allows only **one thread** to execute Python bytecode at a time per process.
 
 | Model | Best For | Why |
@@ -309,6 +413,27 @@ In CPython, the **GIL** allows only **one thread** to execute Python bytecode at
 | **`threading`** | **I/O-bound** tasks (network calls, file reads) | Threads release the GIL while waiting on I/O. |
 | **`asyncio`** | **High-concurrency I/O** (thousands of connections) | Single-threaded cooperative event loop (`async`/`await`), minimal memory overhead. |
 | **`multiprocessing`** | **CPU-bound** tasks (heavy math, image processing) | Spawns separate OS processes, each with its own Python interpreter and GIL. |
+
+### 6.8 Handy Built-ins, Error Handling & HTTP APIs
+* **Introspection & Iteration:** `dir(obj)` (lists attributes/methods), `help(obj)` (docs), `isinstance(obj, Class)` (type check), `enumerate(seq, start=0)` (index + value), `print(x, end="-")`.
+* **Numbers & Random:**
+  * Chained comparisons work natively: `1 < x < 10` (and `1 == 2 < 3` is `False`).
+  * `True == 1` and `False == 0` (`bool` is a subclass of `int`).
+  * `2 + 3j` (complex number), `bin(x)` / `oct(x)` / `hex(x)`, `math.floor(x)` / `math.trunc(x)`.
+  * `random.random()` (float in `[0, 1)`), `random.randint(a, b)`, `time.sleep(sec)`.
+* **Dict Shortcut:** `dict.fromkeys(["a", "b"], 0)` → `{'a': 0, 'b': 0}`; `del d[key]` deletes a key.
+* **Exception Handling (`try / except / finally / raise`):**
+  ```python
+  try:
+      res = requests.get("https://api.example.com/data", timeout=5)
+      res.raise_for_status()
+      data = res.json()
+  except Exception as e:
+      print(f"Error: {e}")
+      raise                 # Re-raise if caller should handle it
+  finally:
+      pass                  # Always runs (cleanup)
+  ```
 
 ---
 
