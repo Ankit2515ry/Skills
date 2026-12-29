@@ -10,7 +10,8 @@ A structured, easy-to-revise knowledge base covering production-ready concepts, 
 | :--- | :--- |
 | **C** | [C_Notes.md](./C/C_Notes.md) |
 | **C++** | [Cpp_Notes.md](./CPP/Cpp_Notes.md) |
-| **Java Spring Boot** | [Java Spring Boot (Lectures Index)](./Java_Spring_Boot/Leactures/README.md) |
+| **DSA** | [DSA Index](./DSA/README.md) |
+| **Java Spring Boot** | [Java Spring Boot (Lectures Index)](./Java_Spring_Boot/Lectures/README.md) |
 | **JavaScript** | [JavaScript Index](./JavaScript/README.md) |
 | **Playwright Automation** | [Playwright_Automation_Notes.md](./Playwright_Automation/Playwright_Automation_Notes.md) |
 | **Python** | [Python_Notes.md](./Python/Python_Notes.md) |
