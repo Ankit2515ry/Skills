@@ -8,5 +8,7 @@ A structured, easy-to-revise knowledge base covering production-ready concepts, 
 
 | Topic | Notes |
 | :--- | :--- |
+| **C** | [C_Notes.md](./C/C_Notes.md) |
+| **Java Spring Boot** | [Java Spring Boot (Lectures Index)](./Java_Spring_Boot/Leactures/README.md) |
 | **Playwright Automation** | [Playwright_Automation_Notes.md](./Playwright_Automation/Playwright_Automation_Notes.md) |
 | **SQL** | [Sql_Notes.md](./Sql/Sql_Notes.md) |
