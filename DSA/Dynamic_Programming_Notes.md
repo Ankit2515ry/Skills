@@ -1,6 +1,13 @@
-# Dynamic Programming — Complete Detailed Study Notes
+# Dynamic Programming — Complete Detailed Study & Production Notes
 
-> **Source Reference:** Aditya Verma — Dynamic Programming Complete Lecture Notes (50 Topics, 53 Pages)
+> **Category:** `DSA`  
+> **Source Reference:** Aditya Verma — Dynamic Programming Complete Lecture Notes (50 Topics, 53 Pages — completed with MCM, DP on Trees, space optimizations, edge-case fixes, and cheat sheet)
+
+---
+
+## 0. Quick Overview (What & Why in Production)
+* **What it is:** Dynamic Programming (DP) solves complex decision problems by breaking them into smaller overlapping subproblems, caching each result once, and combining them optimally.
+* **Why it matters in production:** Powers text diffing & DNA alignment (`LCS`), spellcheckers & fuzzy search (`Edit Distance`), packet/cache/cloud resource allocation (`Knapsack`), query plan optimization (`MCM` / join ordering), and financial/logistics optimization.
 
 ---
 
@@ -12,6 +19,7 @@
 4. [Longest Common Subsequence (LCS) & Its Variations](#4-longest-common-subsequence-lcs--its-variations)
 5. [Matrix Chain Multiplication (MCM) & Its Variations](#5-matrix-chain-multiplication-mcm--its-variations)
 6. [Dynamic Programming on Trees](#6-dynamic-programming-on-trees)
+7. [Space Optimization, Common Gotchas & Quick Revision Cheat Sheet](#7-space-optimization-common-gotchas--quick-revision-cheat-sheet)
 
 ---
 
@@ -198,10 +206,11 @@ bool equalSumPartition(int arr[], int n) {
 int countSubsetSum(int arr[], int n, int sum) {
     int t[n + 1][sum + 1];
     for (int j = 0; j <= sum; j++) t[0][j] = 0;
-    for (int i = 0; i <= n; i++)   t[i][0] = 1;
+    t[0][0] = 1; // Only empty subset forms sum 0 with 0 elements
 
     for (int i = 1; i <= n; i++) {
-        for (int j = 1; j <= sum; j++) {
+        // Start j = 0 (not 1!) so arr[i-1] == 0 properly doubles ways for sum 0
+        for (int j = 0; j <= sum; j++) {
             if (arr[i - 1] <= j)
                 t[i][j] = t[i - 1][j - arr[i - 1]] + t[i - 1][j];
             else
@@ -211,6 +220,7 @@ int countSubsetSum(int arr[], int n, int sum) {
     return t[n][sum];
 }
 ```
+> **Zero-Value Gotcha (`Target Sum` / LeetCode 494):** If `arr[]` can contain `0` (e.g., `{0, 0, 1}`), initializing `t[i][0] = 1` and looping `j` from `1` **under-counts** subsets with `0`! Starting `j` from `0` with only `t[0][0] = 1` handles zeros automatically (`{}` and `{0}` = 2 ways).
 
 ---
 
@@ -451,4 +461,211 @@ string printSCS(string X, string Y, int n, int m, vector<vector<int>> &t) {
         if (X[i - 1] == Y[j - 1]) {
             ans.push_back(X[i - 1]); // Common char added ONCE
             i--; j--;
-        } else if (t[i - 1][j] > t[i][j -
+        } else if (t[i - 1][j] > t[i][j - 1]) {
+            ans.push_back(X[i - 1]); // Include char from X before moving up
+            i--;
+        } else {
+            ans.push_back(Y[j - 1]); // Include char from Y before moving left
+            j--;
+        }
+    }
+    // Unlike Print LCS, include remaining leftover prefix of X or Y!
+    while (i > 0) { ans.push_back(X[i - 1]); i--; }
+    while (j > 0) { ans.push_back(Y[j - 1]); j--; }
+    reverse(ans.begin(), ans.end());
+    return ans;
+}
+```
+
+### 4.5 Shortest Common Supersequence (SCS) & String Conversion (`a → b`)
+* **Shortest Common Supersequence (Length):** Shortest string containing both `X` (length $n$) and `Y` (length $m$) as subsequences. Common characters (the **LCS**) only need to appear **once**:
+  $$\text{SCS Length} = n + m - \text{LCS}(X, Y)$$
+  *Example:* `X = "geek"`, `Y = "eke"` $\implies$ LCS = `"ek"` (2), SCS = `"geeke"` (length $4 + 3 - 2 = 5$).
+* **Minimum Number of Insertions & Deletions to Convert `a → b`:**
+  * Keep the `LCS(a, b)` untouched!
+  * **Deletions** = $|a| - \text{LCS}(a, b)$
+  * **Insertions** = $|b| - \text{LCS}(a, b)$
+  * *Example:* `"heap" → "pea"` (LCS = `"ea"`, len 2) $\implies$ Delete `'h','p'` (2), Insert `'p'` (1).
+
+### 4.6 Longest Palindromic Subsequence (LPS) & Palindrome Fixes
+* **Key Insight:** A palindrome reads the same forwards and backwards! Therefore:
+  $$\text{LPS}(s) = \text{LCS}\big(s,\ \text{reverse}(s)\big)$$
+  *Example:* `s = "agbcba"` $\to$ `rev = "abcbga"` $\implies$ LCS = `"abcba"` (length 5).
+* **Minimum Deletions to Make a String Palindrome:** $|s| - \text{LPS}(s)$.
+* **Minimum Insertions to Make a String Palindrome:** **Exact same formula** $|s| - \text{LPS}(s)$! *(Every unpaired character you would delete could instead be paired by inserting its twin on the opposite side.)*
+
+### 4.7 Longest Repeating Subsequence (LRS) & Sequence Pattern Matching
+* **Longest Repeating Subsequence:** Find longest subsequence occurring at least twice in `s` without using the same index in both copies.
+  * **Code Change from LCS:** Run `LCS(s, s)` with one extra guard when matching:
+    ```cpp
+    if (s[i - 1] == s[j - 1] && i != j) // Same char at DIFFERENT indices!
+    ```
+  * *Example:* `"AABEBCDD"` $\implies$ `"ABD"` (length 3).
+* **Sequence Pattern Matching:** Is string `a` a subsequence of string `b`?
+  * Check `LCS(a, b) == a.length()` (or simpler two-pointer scan in $O(|b|)$ time, $O(1)$ space!).
+
+---
+
+## 5. Matrix Chain Multiplication (MCM) & Its Variations
+
+### 5.1 The General MCM Pattern (Interval DP)
+Whenever a problem asks you to partition an array/string and try **every split point `k` between `i` and `j`**:
+1. Break range `[i, j]` into `[i, k]` and `[k + 1, j]` (or `[i, k-1]` and `[k+1, j]`).
+2. Solve both halves recursively, combine their answers with the split cost, and take `min` or `max` over all `k`.
+
+```cpp
+// General MCM / Interval DP Template
+int solveMCM(int arr[], int i, int j) {
+    if (i >= j) return 0; // Base case: 0 or 1 element/matrix needs no work
+    int mn = INT_MAX;
+    for (int k = i; k <= j - 1; k++) {
+        int tempAns = solveMCM(arr, i, k)
+                    + solveMCM(arr, k + 1, j)
+                    + costOfCombining(i, k, j);
+        mn = min(mn, tempAns);
+    }
+    return mn;
+}
+```
+
+### 5.2 Matrix Chain Multiplication — Recursive & Memoized ($O(n^3)$)
+Given dimensions array `arr[]` of size `n` (representing `n - 1` matrices where matrix $M_i$ has size `arr[i-1] × arr[i]`), start at `i = 1, j = n - 1`:
+* **Split Cost:** `arr[i - 1] * arr[k] * arr[j]`.
+
+```cpp
+int tMCM[101][101]; // memset(tMCM, -1, sizeof(tMCM));
+
+int mcmMemo(int arr[], int i, int j) {
+    if (i >= j) return 0;
+    if (tMCM[i][j] != -1) return tMCM[i][j];
+
+    int mn = INT_MAX;
+    for (int k = i; k <= j - 1; k++) {
+        int temp = mcmMemo(arr, i, k) + mcmMemo(arr, k + 1, j)
+                 + arr[i - 1] * arr[k] * arr[j];
+        mn = min(mn, temp);
+    }
+    return tMCM[i][j] = mn;
+}
+```
+
+### 5.3 Palindrome Partitioning (Minimum Cuts)
+* **Problem:** Partition string `s` (e.g., `"nitik"`) so every substring is a palindrome, minimizing cuts (`n | iti | k` $\to 2$ cuts).
+* **Base Case:** If `i >= j` or `isPalindrome(s, i, j)` is `true`, **0 cuts** needed!
+* **Memoization Optimization:** Inside the `k` loop, check `t[i][k]` and `t[k+1][j]` *before* recursing—and precompute `isPal[i][j]` in $O(n^2)$ so the total time drops from $O(n^3)$ to **$O(n^2)$**!
+
+```cpp
+int palPartMemo(const string &s, int i, int j, vector<vector<int>> &t) {
+    if (i >= j || isPalindrome(s, i, j)) return 0;
+    if (t[i][j] != -1) return t[i][j];
+
+    int mn = INT_MAX;
+    for (int k = i; k <= j - 1; k++) {
+        int left  = (t[i][k] != -1)     ? t[i][k]     : palPartMemo(s, i, k, t);
+        int right = (t[k + 1][j] != -1) ? t[k + 1][j] : palPartMemo(s, k + 1, j, t);
+        mn = min(mn, 1 + left + right);
+    }
+    return t[i][j] = mn;
+}
+```
+
+### 5.4 Evaluate Expression to True (Boolean Parenthesization)
+* **Problem:** Given a boolean expression with symbols `'T'`, `'F'` and operators `'&'`, `'|'`, `'^'` (e.g., `"T|T&F^T"`), count the number of parenthesizations that evaluate to `True`.
+* **3 Changing Variables:** `i`, `j`, and `isTrue` (`true` / `false`) $\implies$ 3D DP table `t[n][n][2]`!
+* **Why do we need `isTrue == false` too?** Because `A ^ B` is `True` when `(A=True, B=False)` OR `(A=False, B=True)`!
+* **Operator Truth Combinations** (where `lT = ways(i, k-1, true)`, `lF = ways(i, k-1, false)`, etc.):
+  * **`&`:** `True = lT * rT` | `False = lF * rT + lT * rF + lF * rF`
+  * **`|`:** `True = lT * rT + lT * rF + lF * rT` | `False = lF * rF`
+  * **`^`:** `True = lT * rF + lF * rT` | `False = lT * rT + lF * rF`
+* **Complexity:** Time $O(n^3)$, Space $O(n^2)$.
+
+### 5.5 Scrambled String
+* **Problem:** Determine if string `b` is a scrambled version of `a` (built by recursively splitting into non-empty binary tree parts and optionally swapping left/right children).
+* **Two Valid Cases at split `i` (`1 <= i <= n - 1`):**
+  1. **Swapped:** `isScramble(a[0..i), b[n-i..n)) && isScramble(a[i..n), b[0..n-i))`
+  2. **Not Swapped:** `isScramble(a[0..i), b[0..i)) && isScramble(a[i..n), b[i..n))`
+* **Memoization & Fast Pruning:** Cache `(a + "#" + b)` in an `unordered_map<string, bool>`. Always add a character-frequency check (or `if (a == b) return true;`) at the top to prune impossible branches in $O(n)$! **Time:** $O(n^4)$.
+
+### 5.6 Egg Dropping Problem
+* **Problem:** Given `e` eggs and `f` floors, find the **minimum number of attempts in the worst case** to locate the critical threshold floor.
+* **Base Cases:** `f == 0 || f == 1` $\to$ `f`; `e == 1` $\to$ `f` (must test floor 1 up to `f` linearly).
+* **Choice at Floor `k` (`1 <= k <= f`):**
+  * **Egg Breaks:** Search below $\to$ `eggDrop(e - 1, k - 1)`.
+  * **Egg Survives:** Search above $\to$ `eggDrop(e, f - k)`.
+  * **Worst-Case Attempts at `k`:** `1 + max(breaks, survives)` (use `max` for worst case, then `min` over all `k` for optimal strategy!).
+* **Time Complexity:** $O(e \cdot f^2)$ standard MCM DP; **$O(e \cdot f \log f)$** using Binary Search on `k` (since `breaks` increases with `k` while `survives` decreases!).
+
+---
+
+## 6. Dynamic Programming on Trees
+
+### 6.1 General DP-on-Trees Template
+In every tree DP problem, a node computes two distinct values:
+1. **Temporary Answer (`temp`):** Best path passed **upward** to the parent (can only extend one branch!).
+2. **Global Answer (`res`):** Best path that bends **through** the current node as the turning point (combining left + right branches), tracked via `&res` reference.
+
+```cpp
+int solveTree(Node* root, int &res) {
+    if (root == nullptr) return 0; // Base Condition
+
+    int l = solveTree(root->left, res);  // Hypothesis (Left)
+    int r = solveTree(root->right, res); // Hypothesis (Right)
+
+    // Induction:
+    int temp = /* best single-branch value returned to parent */;
+    int ans  = max(temp, /* path bending through root using l and r */);
+    res = max(res, ans);
+    return temp;
+}
+```
+
+### 6.2 Three Classic Tree DP Problems
+| Problem | `temp` (Returned to Parent) | `ans` (Path Passing Through `root`) | Base Case (`root == NULL`) |
+| :--- | :--- | :--- | :--- |
+| **Diameter of Binary Tree** *(max edges/nodes between any 2 nodes)* | `1 + max(l, r)` | `max(temp, 1 + l + r)` *(or `l + r` for edge count)* | `0` |
+| **Max Path Sum (Any Node $\to$ Any Node)** *(negative values possible!)* | `max(max(l, r) + root->val, root->val)` *(drop negative branches!)* | `max(temp, l + r + root->val)` | `0` |
+| **Max Path Sum (Leaf $\to$ Leaf)** | If both children exist: `max(l, r) + root->val`; if 1 child: return that child's side + `root->val` | Only update `res = max(res, l + r + root->val)` when **both** `root->left && root->right` exist! | `0` |
+
+```cpp
+// Max Path Sum (Any Node to Any Node) — O(N) Time, O(H) Stack Space
+int maxPathAnyToAny(Node* root, int &res) {
+    if (!root) return 0;
+    int l = max(0, maxPathAnyToAny(root->left, res));  // Ignore negative subtrees
+    int r = max(0, maxPathAnyToAny(root->right, res));
+    res = max(res, l + r + root->val);                 // Path bending at root
+    return root->val + max(l, r);                      // Extend upward to parent
+}
+```
+
+---
+
+## 7. Space Optimization, Common Gotchas & Quick Revision Cheat Sheet
+
+### 7.1 Compressing 2D DP Tables to 1D ($O(n \cdot W) \to O(W)$)
+Since row `i` in Knapsack / Subset Sum / Coin Change / LCS only ever reads row `i - 1` (or row `i` itself):
+* **0/1 Knapsack & Subset Sum:** Use a 1D array `dp[W+1]` and loop capacity `j` **backwards** (`W` down to `wt[i-1]`) so `dp[j - wt[i-1]]` still holds the previous row `i - 1`.
+* **Unbounded Knapsack & Coin Change:** Use a 1D array `dp[W+1]` and loop capacity `j` **forwards** (`wt[i-1]` up to `W`) so items can be reused!
+* **LCS Length:** Keep just two 1D rows `prev[m+1]` and `cur[m+1]` for **$O(\min(n, m))$ space**.
+
+### 7.2 Common Mistakes & Production Gotchas
+1. **Variable-Length Arrays (`int t[n+1][W+1]`):** Works in GCC, **fails to compile** in strict ISO C++ / MSVC. Always use `vector<vector<int>> t(n + 1, vector<int>(W + 1, 0));` in production/interview code.
+2. **Zeros in `Count of Subsets` / `Target Sum`:** Always start `j` at `0` (with only `t[0][0] = 1`) instead of hardcoding `t[i][0] = 1`—otherwise elements equal to `0` produce wrong counts.
+3. **`INT_MAX` Overflow in `Coin Change II`:** Adding `1 + t[i][j - coin[i-1]]` when `t[...] == INT_MAX` wraps around to `-2147483648`! Always use `INT_MAX - 1` or `1e9` as infinity.
+4. **Negative Node Values in Tree Max Path Sum:** Never compare `max(l, r)` blindly without clamping negative branch sums to `0` (otherwise a negative child drags down a better single-node path).
+5. **Memoization with Global Static Tables Across Test Cases:** Always reset `memset(t, -1, sizeof(t))` or pass a fresh `vector` per test case so stale answers don't leak between runs.
+
+### 7.3 Quick Revision Cheat Sheet
+
+| Problem / Variation | Key Reduction / Code Change | Time / Space |
+| :--- | :--- | :--- |
+| **0/1 Knapsack** | `max(val + t[i-1][j-wt], t[i-1][j])` | $O(nW)$ / $O(W)$ |
+| **Subset Sum / Equal Partition** | Replace `max` with `\|\|`; check `sum % 2 == 0` first | $O(nW)$ / $O(W)$ |
+| **Count Subset Sum / Target Sum** | Replace `\|\|` with `+`; `(diff + sum) / 2` | $O(nW)$ / $O(W)$ |
+| **Min Subset Sum Diff** | Check last row `t[n][0..Range/2]`, `min(Range - 2*j)` | $O(nW)$ / $O(W)$ |
+| **Unbounded Knapsack / Coin Ways** | `t[i][j - wt]` (stay on row `i`!) | $O(nW)$ / $O(W)$ |
+| **Min Coins (Coin Change II)** | `min(1 + t[i][j-c], t[i-1][j])`, `INF = 1e9` | $O(nW)$ / $O(W)$ |
+| **LCS / LC Substring** | `1 + t[i-1][j-1]` on match; `max(...)` vs `0` on mismatch | $O(nm)$ / $O(\min(n,m))$ |
+| **SCS / Min Ins-Del (`a → b`)** | `n + m - LCS`; Del = `n - LCS`, Ins = `m - LCS` | $O(nm)$ |
+| **LPS / Min Del or Ins Palindrome** | `LPS(s) = LCS(s, rev(s))`; Fixes = `|s| - LPS` | $O(n^2)$ |
+| **MCM / Palindrome Partition / Bool Paren** | Try all `k` in `[i, j-1]`, cache `[i][j]` | $O(n^3)$ ($O(n^2)$ Pal) |
+| **DP on Trees (Diameter / Path Sum)** | Return single-branch `temp`, update global `res` with `l + r` | $O(N)$ / $O(H)$ |

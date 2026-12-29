@@ -1,6 +1,13 @@
-# Sorting Algorithms — Complete Detailed Study Notes
+# Sorting Algorithms — Complete Detailed Study & Production Notes
 
-> **Source Reference:** Sorting Algorithms Complete Guide (18 Sections — Comparison, Non-Comparison, STL & Interview Prep)
+> **Category:** `DSA`  
+> **Source Reference:** Sorting Algorithms Complete Guide (18 Sections — enriched with edge-case fixes, Timsort/External Sort, and production gotchas)
+
+---
+
+## 0. Quick Overview (What & Why in Production)
+* **What it is:** Sorting arranges records by key order—either by comparing elements directly ($\Omega(n\log n)$ lower bound) or by exploiting integer digits/buckets ($O(n + k)$).
+* **Why it matters in production:** Enables $O(\log n)$ binary search, accelerates SQL `ORDER BY` / `MERGE JOIN` / `DISTINCT`, deduplicates logs, and powers ranking feeds—while picking the wrong sort (e.g., unstable sort on multi-column tables or unbounded Counting Sort on sparse IDs) causes subtle bugs or OOM crashes.
 
 ---
 
@@ -12,6 +19,7 @@
 4. [Non-Comparison Sorts: Counting, Radix & Bucket](#4-non-comparison-sorts-counting-radix--bucket)
 5. [Master Comparison Table & Algorithm Selection Guide](#5-master-comparison-table--algorithm-selection-guide)
 6. [Interview Insights, C++ STL Sort & Key Revision Points](#6-interview-insights-c-stl-sort--key-revision-points)
+7. [Production Sorts (Timsort & External Sort) & Common Gotchas](#7-production-sorts-timsort--external-sort--common-gotchas)
 
 ---
 
@@ -270,8 +278,8 @@ int partition(vector<int>& arr, int low, int high) {
     int j = high;
 
     while (i < j) {
-        while (arr[i] <= pivot && i <= high - 1) i++;
-        while (arr[j] > pivot && j >= low + 1)   j--;
+        while (i <= high - 1 && arr[i] <= pivot) i++; // Bounds check BEFORE indexing!
+        while (j >= low + 1  && arr[j] > pivot)  j--;
         if (i < j) swap(arr[i], arr[j]);
     }
     swap(arr[low], arr[j]); // Place pivot in its correct sorted position
@@ -292,7 +300,7 @@ int main() {
     for (int x : arr) cout << x << " ";
 }
 ```
-* **Complexity:** Best $O(n \log n)$ | Average $O(n \log n)$ | Worst $O(n^2)$ (already sorted input with first/last pivot) | Space $O(\log n)$ (recursion stack) | **Stable:** No | **In-Place:** Yes.
+* **Complexity:** Best $O(n \log n)$ | Average $O(n \log n)$ | Worst $O(n^2)$ (already sorted input with fixed `arr[low]` pivot — **fix:** pick a **random** or **median-of-three** pivot and swap it with `arr[low]` before partitioning!) | Space $O(\log n)$ (recursion stack) | **Stable:** No | **In-Place:** Yes.
 
 ---
 
@@ -355,34 +363,36 @@ int main() {
 Non-comparison sorts break the $\Omega(n \log n)$ comparison-sort lower bound by exploiting numeric range or digit structure.
 
 ### 4.1 Counting Sort
-* **Idea:** Count the frequency of every element in an auxiliary `count[]` array and reconstruct the sorted sequence. Works efficiently only for **non-negative integers within a limited range** $k$.
+* **Idea:** Count the frequency of every element in an auxiliary `count[]` array and reconstruct the sorted sequence. Works efficiently only when the value range $k = \text{max} - \text{min} + 1$ is reasonably small ($k = O(n)$).
+* **Handling Negative Numbers:** Shift values by `offset = -minVal` so `arr[i] - minVal` maps cleanly to `0 .. (maxVal - minVal)`.
 
 ```cpp
 #include <bits/stdc++.h>
 using namespace std;
 
+// Safe for empty arrays & negative integers; uses prefix-sum placement (Stable!)
 void countingSort(vector<int>& arr) {
+    if (arr.empty()) return;
+    int mini = *min_element(arr.begin(), arr.end());
     int maxi = *max_element(arr.begin(), arr.end());
-    vector<int> count(maxi + 1, 0);
+    int range = maxi - mini + 1;
 
-    for (int x : arr) count[x]++;
-
-    int index = 0;
-    for (int i = 0; i <= maxi; i++) {
-        while (count[i] > 0) {
-            arr[index++] = i;
-            count[i]--;
-        }
+    vector<int> count(range, 0), output(arr.size());
+    for (int x : arr) count[x - mini]++;
+    for (int i = 1; i < range; i++) count[i] += count[i - 1]; // Prefix sums preserve stability
+    for (int i = (int)arr.size() - 1; i >= 0; i--) {
+        output[--count[arr[i] - mini]] = arr[i];
     }
+    arr = move(output);
 }
 
 int main() {
-    vector<int> arr = {4, 2, 2, 8, 3, 3, 1};
+    vector<int> arr = {4, -2, 2, 8, 3, -2, 1};
     countingSort(arr);
     for (int x : arr) cout << x << " ";
 }
 ```
-* **Complexity:** Time $O(n + k)$ | Space $O(k)$ | **Stable:** Yes (when using prefix-sum positioning for objects/records; frequency overwrite shown above works for primitive ints) | **In-Place:** No.
+* **Complexity:** Time $O(n + k)$ | Space $O(n + k)$ | **Stable:** Yes (backwards loop + prefix sums preserves relative order of records) | **In-Place:** No.
 
 ---
 
@@ -400,17 +410,18 @@ void countingSortByDigit(vector<int>& arr, int exp) {
         int digit = (arr[i] / exp) % 10;
         output[--count[digit]] = arr[i];
     }
-    arr = output;
+    arr = move(output);
 }
 
 void radixSort(vector<int>& arr) {
+    if (arr.empty()) return; // Note: shift by -min or split negatives if negatives exist
     int maxi = *max_element(arr.begin(), arr.end());
     for (int exp = 1; maxi / exp > 0; exp *= 10) {
         countingSortByDigit(arr, exp);
     }
 }
 ```
-* **Complexity:** Time $O(d \times (n + k))$ where $d$ = number of digits and $k$ = digit base/range (e.g., $10$) | **Stable:** Yes | **In-Place:** No.
+* **Complexity:** Time $O(d \times (n + k))$ where $d$ = number of digits and $k$ = digit base/range (e.g., $10$, or $256$ in byte-wise production radix sorts) | **Stable:** Yes | **In-Place:** No.
 
 ---
 
@@ -419,14 +430,18 @@ void radixSort(vector<int>& arr) {
   1. Distribute elements into $n$ empty **buckets** based on value range.
   2. Sort each bucket individually (typically with Insertion Sort).
   3. Concatenate all buckets in order.
-* **Best Use Case:** **Uniformly distributed** floating-point data (e.g., values in $[0, 1)$), achieving $O(n + k)$ average time.
+* **Best Use Case:** **Uniformly distributed** floating-point data (e.g., values in $[0, 1)$), achieving **$O(n)$ average time** (degrades to $O(n^2)$ if all elements fall into 1 bucket!).
 
 ```cpp
 void bucketSort(vector<float>& arr) {
     int n = arr.size();
+    if (n <= 1) return;
     vector<vector<float>> buckets(n);
 
-    for (float x : arr) buckets[int(n * x)].push_back(x);
+    for (float x : arr) {
+        int bi = min(n - 1, max(0, int(n * x))); // Clamp so x == 1.0 never goes out of bounds!
+        buckets[bi].push_back(x);
+    }
     for (auto& b : buckets) sort(b.begin(), b.end());
 
     int idx = 0;
@@ -521,3 +536,23 @@ stable_sort(arr.begin(), arr.end());
 * **Counting Sort** $\longrightarrow$ Frequency counting
 * **Radix Sort** $\longrightarrow$ Digit-wise stable sorting
 * **Bucket Sort** $\longrightarrow$ Distribute into buckets & sort individually
+
+---
+
+## 7. Production Sorts (Timsort & External Sort) & Common Gotchas
+
+### 7.1 What Production Runtimes Actually Run
+* **Timsort (Python `list.sort()` / `sorted()`, Java `Arrays.sort(Object[])`):**
+  * **Hybrid Stable Sort:** Scans input for already-sorted runs (ascending or descending), extends short runs to size ~32–64 with **Insertion Sort**, and merges runs using **Merge Sort** with galloping optimizations.
+  * **Why it wins in real systems:** Real-world datasets are rarely purely random—they contain partial order (timestamps, logs). Timsort hits **$O(n)$ on nearly sorted data**, **$O(n\log n)$ worst case**, and stays **100% stable**.
+* **External Sorting (K-Way Merge for 100+ GB Datasets):**
+  * When data exceeds available RAM (databases, Spark, log compaction):
+    1. Read RAM-sized chunks (e.g., 512 MB), sort each with QuickSort/Timsort, and write sorted temp files to disk.
+    2. Open all $K$ sorted files and perform a **K-Way Merge using a Min-Heap** of size $K$ (writing sorted output sequentially).
+
+### 7.2 Common Mistakes & Gotchas
+1. **Unbounded Counting Sort on Sparse Keys:** Running Counting Sort on `[1, 1000000000]` tries to allocate a 4 GB array for just 2 elements! Check `max - min` before choosing Counting Sort.
+2. **Breaking Stability in Merge Sort:** Using `arr[left] < arr[right]` instead of `<=` swaps equal elements from the right subarray ahead of the left subarray.
+3. **Bucket Sort `x == 1.0` Crash:** Indexing `buckets[int(n * x)]` when `x == 1.0` accesses `buckets[n]` (out of bounds). Always clamp with `min(n - 1, ...)`.
+4. **C++ `std::sort` Comparator Strict Weak Ordering Bug:** Never return `true` for equal elements in custom comparators (`return a <= b;` causes **undefined behavior / segfaults**!). Always use strict `<` (`return a < b;`).
+5. **Non-Randomized Quick Sort on Sorted Inputs:** Using a fixed `arr[low]` pivot on already-sorted data hits **$O(n^2)$ time and $O(n)$ stack overflow**. Always pick a random or median-of-three pivot.

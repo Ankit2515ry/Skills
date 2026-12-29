@@ -1,6 +1,13 @@
-# Graphs — Complete Detailed Study Notes
+# Graphs — Complete Detailed Study & Production Notes
 
-> **Source Reference:** Striver (Take U Forward) — Graph Series Complete Lecture Notes (G-1 to G-56)
+> **Category:** `DSA`  
+> **Source Reference:** Striver (Take U Forward) — Graph Series Complete Lecture Notes (G-1 to G-56 — enriched with missing implementations, production gotchas, and master cheat sheet)
+
+---
+
+## 0. Quick Overview (What & Why in Production)
+* **What it is:** A Graph models **entities (nodes)** and **relationships (edges)**—generalizing trees, grids, and networks.
+* **Why it matters in production:** Powers GPS navigation & shortest routes (`Dijkstra` / `A*`), dependency resolution in `npm`/`Maven`/Docker (`Topological Sort`), fraud rings & social clusters (`Connected Components` / `DSU`), and single-point-of-failure analysis in cloud networks (`Bridges` & `Articulation Points`).
 
 ---
 
@@ -12,6 +19,7 @@
 4. [Shortest Path Algorithms & Variations (G-27 to G-43)](#4-shortest-path-algorithms--variations-g-27-to-g-43)
 5. [Minimum Spanning Tree (MST) & Disjoint Set Union (DSU) (G-44 to G-53)](#5-minimum-spanning-tree-mst--disjoint-set-union-dsu-g-44-to-g-53)
 6. [Strongly Connected Components, Bridges & Articulation Points (G-54 to G-56)](#6-strongly-connected-components-bridges--articulation-points-g-54-to-g-56)
+7. [Production Patterns, Common Gotchas & Quick Revision Cheat Sheet](#7-production-patterns-common-gotchas--quick-revision-cheat-sheet)
 
 ---
 
@@ -188,6 +196,31 @@ A graph is **Bipartite** if it can be colored with **2 colors (`0` and `1`)** su
 * **Algorithm:** Initialize `color[] = -1`. Traverse via BFS or DFS assigning `1 - color[node]` to uncolored neighbors. If a neighbor is already colored with `color[node]`, return `false`.
 * **Complexity:** TC $O(V + 2E)$, SC $O(V)$.
 
+```cpp
+// G-17: Bipartite Check (BFS across all components)
+bool isBipartite(int V, const vector<vector<int>> &adj) {
+    vector<int> color(V, -1);
+    for (int start = 0; start < V; start++) {
+        if (color[start] != -1) continue;
+        queue<int> q;
+        color[start] = 0;
+        q.push(start);
+        while (!q.empty()) {
+            int u = q.front(); q.pop();
+            for (int v : adj[u]) {
+                if (color[v] == -1) {
+                    color[v] = 1 - color[u];
+                    q.push(v);
+                } else if (color[v] == color[u]) {
+                    return false; // Odd-length cycle found!
+                }
+            }
+        }
+    }
+    return true;
+}
+```
+
 ---
 
 ## 3. Directed Graph Cycles, Topological Sort & Safe States (G-19 to G-26)
@@ -357,6 +390,21 @@ vector<int> dijkstraPrintPath(int n, vector<pair<int, int>> adj[], int src, int 
 | **G-38** | **Cheapest Flights Within K Stops** | Simple `queue<{stops, {node, cost}}>` | Prioritize by **`stops`** (not cost) because a slightly pricier path with fewer stops may reach the destination within `K`. Stop pushing when `stops > K`. | $O(E)$ |
 | **G-39** | **Min Multiplications to Reach End** | Simple `queue<{steps, num}}>` | Nodes are integers `0..99999` (`mod = 100000`). Push `(num * arr[i]) % 100000` if `steps + 1 < dist[next]`. | $O(10^5 \times N)$ |
 | **G-40** | **Number of Ways to Arrive at Dest** | Min-Heap `{dist, node}` + `ways[]` | If `d + wt < dist[v]`: update `dist[v]` and set `ways[v] = ways[u]`. If `d + wt == dist[v]`: `ways[v] = (ways[v] + ways[u]) % MOD`. | $O(E \log V)$ |
+
+> **Why Priority Queue Fails on G-38 (`Cheapest Flights Within K Stops`):** Standard cost-sorted Dijkstra skips visiting a node again if `newCost > dist[v]`—even if the new path uses **fewer stops** and would stay within the `K` limit! Pushing into a plain queue ordered by `stops` (`stops <= K`) naturally explores all stop counts level by level:
+> ```cpp
+> while (!q.empty()) {
+>     auto [stops, info] = q.front(); q.pop();
+>     auto [u, cost] = info;
+>     if (stops > K) continue;
+>     for (auto [v, w] : adj[u]) {
+>         if (cost + w < dist[v]) {
+>             dist[v] = cost + w;
+>             q.push({stops + 1, {v, dist[v]}});
+>         }
+>     }
+> }
+> ```
 
 ### 4.6 Bellman-Ford Algorithm (G-41)
 * **Purpose:** Single-source shortest path supporting **negative weights** and **negative cycle detection** (works on directed graphs; for undirected, convert each edge into two directed edges).
@@ -618,4 +666,33 @@ void dfsAP(int node, int parent, vector<int> adj[], vector<int> &vis,
         mark[node] = 1; // Root Articulation Point
     }
 }
+```
+
+---
+
+## 7. Production Patterns, Common Gotchas & Quick Revision Cheat Sheet
+
+### 7.1 Common Mistakes & Production Gotchas
+1. **Forgetting Disconnected Components:** Always loop `for (int i = 0; i < V; i++) if (!vis[i])` when running BFS, DFS, Topo Sort, or Bipartite checks (unless guaranteed a single connected component).
+2. **Marking Visited Too Late in BFS:** Always set `vis[adjNode] = 1` **when pushing into the queue**, not when popping—otherwise the same node gets pushed by multiple neighbors, causing $O(V^2)$ TLE/MLE.
+3. **C++ Variable-Length Arrays (`vector<int> adj[V]` / `int tin[]`):** Non-standard GCC extension that fails to compile on MSVC/strict ISO C++. Prefer `vector<vector<int>> adj(V)` and `vector<int> tin(V)`.
+4. **Stale Heap Entries & Negative Edges in Dijkstra:** Always include `if (d > dist[u]) continue;` after `pq.top()`, and never use Dijkstra when edge weights can be negative (switch to **Bellman-Ford** or **DAG Topo Relax**).
+5. **Global `timer` State Across Test Cases:** In Tarjan's Bridges/AP (`timer` / `timerAP`), pass `int &timer` by reference or reset it to `0` before each run so stale timestamps don't corrupt subsequent queries.
+6. **0-Based vs. 1-Based Indexing in DSU:** `DisjointSet(n)` sizes arrays to `n + 1`, which safely supports both `0..n-1` and `1..n`—just make sure component-counting loops use the exact node range (`0..n-1` vs `1..n`).
+
+### 7.2 Quick Revision Cheat Sheet
+
+| Algorithm / Technique | Problem Solved | Time Complexity | Key Detail / Condition |
+| :--- | :--- | :---: | :--- |
+| **BFS / Multi-Source BFS** | Shortest unweighted path / Grid spread | $O(V + E)$ | Mark `vis[]` on push; unit edge weights only |
+| **DFS (`vis` + `pathVis`)** | Directed cycle detection & Safe states | $O(V + E)$ | Unmark `pathVis[u] = 0` on backtrack |
+| **Kahn's Algorithm (BFS)** | DAG Topological Sort & Cycle check | $O(V + E)$ | Cycle exists iff `topo.size() < V` |
+| **DAG Shortest Path** | Single-source shortest path on DAG | $O(V + E)$ | Works with negative weights! |
+| **Dijkstra (Min-Heap)** | Single-source shortest path ($w \ge 0$) | $O(E \log V)$ | Fails on negative weights/cycles |
+| **Bellman-Ford** | Shortest path + negative cycle detection | $O(V \cdot E)$ | $V-1$ passes; $V$-th pass detects cycle |
+| **Floyd-Warshall** | All-pairs shortest path | $O(V^3)$ | `dist[i][i] < 0` means negative cycle |
+| **Prim's / Kruskal's** | Minimum Spanning Tree (MST) | $O(E \log V)$ / $O(E \log E)$ | Prim = Min-Heap; Kruskal = Sort + DSU |
+| **Disjoint Set (DSU)** | Dynamic connectivity / Cycle detection | $O(\alpha(V)) \approx O(1)$ | Use Path Compression + Union by Size/Rank |
+| **Kosaraju's Algorithm** | Strongly Connected Components (SCC) | $O(V + E)$ | DFS finish order $\to$ Transpose $G^T$ $\to$ DFS |
+| **Tarjan's Bridges / AP** | Critical edges & cut vertices | $O(V + E)$ | Bridge: `low[v] > tin[u]`; AP: `low[v] >= tin[u]` |
 ```
