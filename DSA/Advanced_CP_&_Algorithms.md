@@ -392,4 +392,141 @@ $$a^{-1} \equiv a^{\text{MOD} - 2} \pmod{\text{MOD}}$$
 | **Binary Lifting (LCA)** | $O(N\log N)$ prep, $O(\log N)$ query | `up[u][j] = up[up[u][j-1]][j-1]`; equalize depths then jump from `LOG-1` |
 | **Monotonic Stack / Deque** | **$O(N)$** amortized | Each element pushed & popped **at most once** |
 | **Sieve / `binpow` / `nCr`** | $O(N\log\log N)$ / $O(\log E)$ / $O(1)$ query | Start sieve at `p*p` (`long long`); inverse via `a^(MOD-2) % MOD` |
-| **Meet-in-the-Middle / Mo's** | $O(N \cdot 2^{N/2})$ / $O((N+Q)\sqrt{N})$ | Split $N \le 40$ into halves; Mo's sorts offline queries by `(L/√N, R)` |
+| **Meet-in-the-Middle / Mo's** | $O(N \cdot 2^{N/2})$ / $O((N+Q)\sqrt{N})$ | Split $N \le 40$ into halves; Mo's sorts offline queries by `(L/√N, R)` |   
+
+---  
+---
+# State Compression (The Log-Trick)
+
+An optimization technique used to reduce $O(N^2)$ subarray problems down to $O(N \log M)$ or $O(N \log^2 M)$ when the subarray operation is **monotonic** and can only change $O(\log M)$ times.
+
+---
+
+## 1. When to Use It
+Use this pattern when a problem asks about **all subarrays** and involves operations like:
+* **Bitwise AND (`&`)** — monotonically non-increasing (`1` bits only turn to `0`)
+* **Bitwise OR (`|`)** — monotonically non-decreasing (`0` bits only turn to `1`)
+* **GCD** — monotonically non-increasing (divides by at least `2` on each drop)
+* **LCM** — monotonically non-decreasing (multiplies by at least `2` on each jump, useful when capped at a target $K$)
+
+---
+
+## 2. Core Intuition
+Instead of checking all $O(N^2)$ subarrays individually:
+1. **Fix the right endpoint $R$** and iterate $R$ from $0$ to $N - 1$.
+2. Maintain a compressed list `states` of `(value, count)` representing all subarrays ending at $R - 1$.
+3. When moving to index $R$ (element `x = nums[R]`):
+   * Update every previous state with `x`.
+   * Add the new single-element subarray `[x]`.
+   * **Compress:** Merge adjacent states that now have the exact same value by summing their `count`.
+
+### Why No Hash Map Is Needed
+Because the operations are **monotonic** as $L$ moves leftward from $R$ down to $0$, values can never bounce back up. Therefore, all subarrays producing the same value are guaranteed to be **contiguous** in the list—you only ever need to compare with `next_states.back()`.
+
+---
+
+## 3. Mathematical Proof (Upper Bound on States)
+
+**Claim:** For an array with elements $\le 10^9$, there are at most **60 distinct `(AND, GCD)` pairs** among all subarrays ending at any fixed index $R$.
+
+**Proof:**
+Fix $R$ and move $L$ from $R$ down to $0$. Let $P_L = (A_L, G_L)$ be the `(AND, GCD)` of subarray `nums[L..R]`.
+
+1. **Monotonicity (No Repeats):**
+   $$A_{L-1} = A_L \ \& \ \text{nums}[L-1] \le A_L$$
+   $$G_{L-1} = \gcd(G_L, \text{nums}[L-1]) \le G_L$$
+   Since neither value can ever increase, once $P_L$ changes, it can never return to a previous pair:
+   $$\text{Distinct pairs} = 1 + (\text{Number of steps where } P_{L-1} \ne P_L)$$
+
+2. **Union Bound:**
+   A pair changes only if $A_L$ drops, $G_L$ drops, or both:
+   $$\text{Changes in } P_L \le (\text{Changes in } A_L) + (\text{Changes in } G_L)$$
+
+3. **Bound on Bitwise AND Drops:**
+   Since $\text{nums}[R] \le 10^9 < 2^{30}$, $A_R$ has at most $30$ set bits. Every strict drop $A_{L-1} < A_L$ turns off at least one `1`-bit. Thus, $A_L$ can drop at most **$30$ times**.
+
+4. **Bound on GCD Drops:**
+   Every strict drop $G_{L-1} < G_L$ means $G_{L-1}$ is a proper divisor of $G_L$, so $G_{L-1} \le \frac{G_L}{2}$. After $k$ drops:
+   $$1 \le G_{\text{final}} \le \frac{G_R}{2^k} \implies 2^k \le 10^9 \implies k \le \lfloor \log_2(10^9) \rfloor = 29$$
+   Thus, $G_L$ can drop at most **$29$ times**.
+
+5. **Conclusion:**
+   $$\text{Distinct pairs} \le 1 + 30 + 29 = 60 \quad \blacksquare$$
+
+*(Even if $N = 10^5$, the list size can grow temporarily, but it is mathematically guaranteed to collide and compress before exceeding 60.)*
+
+---
+
+## 4. C++ Implementation (Subarrays with `AND == GCD`)
+
+```cpp
+#include <vector>
+#include <numeric> // std::gcd
+
+using namespace std;
+
+class Solution {
+    struct State {
+        int a;       // Bitwise AND
+        int g;       // GCD
+        long long f; // Frequency (number of subarrays with this state)
+    };
+
+public:
+    long long countSubarrays(vector<int>& nums) {
+        long long res = 0;
+        vector<State> states;
+
+        for (int x : nums) {
+            vector<State> ns;
+
+            // 1. Extend all previous subarrays with x
+            for (const auto& it : states) {
+                int na = it.a & x;
+                int ng = gcd(it.g, x);
+
+                // Compress adjacent identical states
+                if (!ns.empty() && ns.back().a == na && ns.back().g == ng) {
+                    ns.back().f += it.f;
+                } else {
+                    ns.push_back({na, ng, it.f});
+                }
+            }
+
+            // 2. Add the single-element subarray [x]
+            if (!ns.empty() && ns.back().a == x && ns.back().g == x) {
+                ns.back().f += 1;
+            } else {
+                ns.push_back({x, x, 1});
+            }
+
+            // 3. Accumulate valid subarrays ending at current index
+            for (const auto& it : ns) {
+                if (it.a == it.g) {
+                    res += it.f;
+                }
+            }
+
+            // 4. Carry compressed states to the next index
+            states = move(ns);
+        }
+
+        return res;
+    }
+};
+```
+
+---
+
+## 5. Complexity Analysis
+* **Time Complexity:**
+  * For **AND / OR** only: $O(N \log M)$
+  * Involving **GCD**: $O(N \log^2 M)$ worst-case (at most $O(\log M)$ states per index, and each `gcd` takes $O(\log M)$), where $M = \max(\text{nums})$.
+* **Space Complexity:** $O(\log M)$ to store `states` and `ns`.
+
+---
+
+## 6. Common Pitfalls
+* **Integer Overflow:** Total subarrays can be $\frac{N(N+1)}{2} \approx 5 \times 10^9$ for $N = 10^5$. Always use `long long` for the result.
+* **Forgetting State Update:** Always assign `states = move(ns)` at the end of the outer loop.
+* **Wrong Variable in Update:** Make sure to compute `gcd(it.g, x)` and `it.a & x` using their respective fields.
